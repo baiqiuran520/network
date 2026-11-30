@@ -1,0 +1,71 @@
+{
+  "host": "127.0.0.1",
+  "note": "复制本文件为 lab_config.json 后按实验修改。端口以实测为准：HCL 5.10 实测 telnet 在 30001+，用 connect.py scan 与 probe_devices.py 确认端口到设备名的映射，不要硬编码。每台 Comware 设备的 configs 开头默认带 ip ttl-expires enable 与 ip unreachables enable（允许 tracert，勿删）。",
+  "devices": {
+    "SW1": { "port": 2000, "type": "switch" },
+    "SW2": { "port": 2001, "type": "switch" },
+    "R1":  { "port": 2002, "type": "router" },
+    "PC1": { "port": 2003, "type": "pc" }
+  },
+  "configs": {
+    "SW1": [
+      "ip ttl-expires enable",
+      "ip unreachables enable",
+      "sysname SW1",
+      "vlan 10",
+      "name office",
+      "vlan 20",
+      "name guest",
+      "interface GigabitEthernet1/0/1",
+      "port link-type access",
+      "port access vlan 10",
+      "quit",
+      "interface GigabitEthernet1/0/2",
+      "port link-type trunk",
+      "port trunk permit vlan 10 20",
+      "quit"
+    ],
+    "SW2": [
+      "ip ttl-expires enable",
+      "ip unreachables enable",
+      "sysname SW2",
+      "vlan 10",
+      "vlan 20",
+      "interface Vlan-interface 10",
+      "ip address 192.168.10.254 255.255.255.0",
+      "quit"
+    ],
+    "R1": [
+      "ip ttl-expires enable",
+      "ip unreachables enable",
+      "sysname R1",
+      "interface GigabitEthernet0/0",
+      "ip address 10.0.0.1 255.255.255.252",
+      "quit",
+      "ospf 1 router-id 1.1.1.1",
+      "area 0",
+      "network 10.0.0.0 0.0.0.3",
+      "quit"
+    ]
+  },
+  "acl_stage": {
+    "SW1": [
+      "acl number 3000",
+      "rule 10 deny ip source 192.168.20.0 0.0.0.255 destination 192.168.10.0 0.0.0.255",
+      "rule 100 permit ip",
+      "quit",
+      "interface GigabitEthernet1/0/3",
+      "packet-filter 3000 inbound",
+      "quit"
+    ]
+  },
+  "verify_plan": {
+    "before_acl": {
+      "SW1": ["display vlan", "display interface brief", "display ip interface brief"],
+      "R1":  ["display ip routing-table", "display ospf peer"]
+    },
+    "after_acl": {
+      "SW1": ["display acl 3000", "display packet-filter interface GigabitEthernet1/0/3"]
+    }
+  }
+}

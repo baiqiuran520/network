@@ -1,0 +1,11 @@
+ASCII launcher template (replace placeholders, keep CRLF and ASCII-only body):
+
+@echo off
+cd /d "<SimwareClient.exe directory>"
+start "" "<SimwareClient.exe>" --namepipe hclctrl "<project.net>"
+
+Rules:
+- Do not add Chinese comments to the .bat body.
+- Do not right-click and choose "Run as administrator".
+- Show this exact command to the user before creating the launcher.
+- This launcher only loads the project; the user powers on devices manually.

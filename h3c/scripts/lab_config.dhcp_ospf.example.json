@@ -1,0 +1,150 @@
+{
+  "host": "127.0.0.1",
+  "note": "实测通过的 VLAN + 单臂路由 + DHCP(本地池/跨网中继) + OSPF 综合实验。端口为 HCL 5.10 实测值(30001+)，每次启动需重新确认。拓扑：R1 GE0/0-R2 GE0/0(10.1.1.0/24)；R1 GE0/1-SW1 GE1/0/2(trunk)；SW1 GE1/0/3-PC1(VLAN10)；SW1 GE1/0/1-PC2(VLAN20)。网关在 R1 子接口；PC1 池在 R1，PC2 池在 R2 经 DHCP 中继；全网 OSPF。每台设备 configs 开头默认带 ip ttl-expires enable 与 ip unreachables enable（允许 tracert，勿删）。",
+  "devices": {
+    "R1":  { "port": 30001, "type": "router" },
+    "R2":  { "port": 30002, "type": "router" },
+    "SW1": { "port": 30003, "type": "switch" },
+    "PC1": { "port": 30004, "type": "pc" },
+    "PC2": { "port": 30005, "type": "pc" }
+  },
+  "configs": {
+    "R1": [
+      "ip ttl-expires enable",
+      "ip unreachables enable",
+      "sysname R1",
+      "dhcp enable",
+      "interface GigabitEthernet0/0",
+      "ip address 10.1.1.1 255.255.255.0",
+      "undo shutdown",
+      "quit",
+      "interface GigabitEthernet0/1",
+      "undo shutdown",
+      "quit",
+      "interface GigabitEthernet0/1.10",
+      "ip address 192.168.1.254 255.255.255.0",
+      "vlan-type dot1q vid 10",
+      "dhcp select server",
+      "quit",
+      "interface GigabitEthernet0/1.20",
+      "ip address 192.168.2.254 255.255.255.0",
+      "vlan-type dot1q vid 20",
+      "dhcp select relay",
+      "dhcp relay server-address 10.1.1.2",
+      "quit",
+      "dhcp server ip-pool vlan10",
+      "network 192.168.1.0 mask 255.255.255.0",
+      "gateway-list 192.168.1.254",
+      "dns-list 114.114.114.114",
+      "quit",
+      "ospf 1 router-id 1.1.1.1",
+      "area 0",
+      "network 10.1.1.0 0.0.0.255",
+      "network 192.168.1.0 0.0.0.255",
+      "network 192.168.2.0 0.0.0.255",
+      "quit",
+      "quit"
+    ],
+    "R2": [
+      "ip ttl-expires enable",
+      "ip unreachables enable",
+      "sysname R2",
+      "dhcp enable",
+      "interface GigabitEthernet0/0",
+      "ip address 10.1.1.2 255.255.255.0",
+      "undo shutdown",
+      "quit",
+      "dhcp server ip-pool vlan20",
+      "network 192.168.2.0 mask 255.255.255.0",
+      "gateway-list 192.168.2.254",
+      "dns-list 114.114.114.114",
+      "quit",
+      "ospf 1 router-id 2.2.2.2",
+      "area 0",
+      "network 10.1.1.0 0.0.0.255",
+      "quit",
+      "quit",
+      "ip route-static 192.168.2.0 255.255.255.0 10.1.1.1"
+    ],
+    "SW1": [
+      "ip ttl-expires enable",
+      "ip unreachables enable",
+      "sysname SW1",
+      "vlan 10",
+      "quit",
+      "vlan 20",
+      "quit",
+      "interface GigabitEthernet1/0/3",
+      "port link-type access",
+      "port access vlan 10",
+      "undo shutdown",
+      "quit",
+      "interface GigabitEthernet1/0/1",
+      "port link-type access",
+      "port access vlan 20",
+      "undo shutdown",
+      "quit",
+      "interface GigabitEthernet1/0/2",
+      "port link-type trunk",
+      "port trunk permit vlan 10 20",
+      "undo shutdown",
+      "quit"
+    ],
+    "PC1": [
+      "ip ttl-expires enable",
+      "ip unreachables enable",
+      "sysname PC1",
+      "interface GigabitEthernet0/0",
+      "ip address dhcp-alloc",
+      "undo shutdown",
+      "quit"
+    ],
+    "PC2": [
+      "ip ttl-expires enable",
+      "ip unreachables enable",
+      "sysname PC2",
+      "interface GigabitEthernet0/0",
+      "ip address dhcp-alloc",
+      "undo shutdown",
+      "quit"
+    ]
+  },
+  "verify_plan": {
+    "check": {
+      "R1": ["display ip interface brief", "display ospf peer", "display dhcp server ip-in-use"],
+      "R2": ["display ip interface brief", "display ospf peer", "display dhcp server ip-in-use"],
+      "SW1": ["display vlan", "display interface brief"],
+      "PC1": ["display ip interface brief"],
+      "PC2": ["display ip interface brief"]
+    },
+    "strict_check": {
+      "_all": [
+        {"cmd": "screen-length 0 temporary", "why": "关闭分页，保证后续回显完整", "expect": {}}
+      ],
+      "R1": [
+        {"cmd": "display ip interface brief", "why": "网关子接口须 UP 且地址正确",
+         "expect": {"contains": ["192.168.1.254", "192.168.2.254", "10.1.1.1"]}},
+        {"cmd": "display ospf peer", "why": "OSPF 邻居须 Full",
+         "expect": {"contains": ["Full"], "forbid": ["Down", "Attempt"]}},
+        {"cmd": "display dhcp server ip-in-use", "why": "vlan10 池须有租约",
+         "expect": {"contains": ["192.168.1"]}},
+        {"cmd": "display current-configuration", "why": "网关形态核对(准则1/6)：本例实际为单臂子接口，不是 Vlan-interface/SVI。若需求锁定 SVI，此项应判 FAIL 并停下问用户",
+         "expect": {"contains": ["interface GigabitEthernet0/1.10"], "forbid": ["interface Vlan-interface 10"]}}
+      ],
+      "R2": [
+        {"cmd": "display ospf peer", "why": "OSPF 邻居须 Full",
+         "expect": {"contains": ["Full"], "forbid": ["Down"]}},
+        {"cmd": "display dhcp server ip-in-use", "why": "vlan20 池须有租约",
+         "expect": {"contains": ["192.168.2"]}}
+      ],
+      "PC1": [
+        {"cmd": "display ip interface brief", "why": "PC1 须从 R1 池拿到 192.168.1.x，不能是 --",
+         "expect": {"regex": ["192\\.168\\.1\\."], "forbid": ["--"]}}
+      ],
+      "PC2": [
+        {"cmd": "display ip interface brief", "why": "PC2 须经中继拿到 192.168.2.x，不能是 --",
+         "expect": {"regex": ["192\\.168\\.2\\."], "forbid": ["--"]}}
+      ]
+    }
+  }
+}
