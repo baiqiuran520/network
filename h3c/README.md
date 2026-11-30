@@ -1,5 +1,7 @@
 # h3c-skill
 
+> 📦 所属仓库：[network 项目导航](../README.md) ｜ 同仓库其他项目：[锐捷数据通信（GNS3）](../ruijie/)
+
 H3C Cloud Lab（HCL）实验自动化 Skill：发现环境、生成拓扑工程、创建普通权限启动脚本，在用户手工开机后通过 telnet / Xshell 批量配置与验证 Comware V7 设备。
 
 ## 当前能力
